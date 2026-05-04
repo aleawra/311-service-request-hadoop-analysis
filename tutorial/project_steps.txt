@@ -1,0 +1,252 @@
+Step #0: Remotely connect to Hadoop Cluster
+
+TERMINAL:
+ssh agonza459@129.146.237.12
+
+
+Step #1: Download Dataset
+
+Dataset URL:
+https://www.kaggle.com/datasets/aliafzal9323/los-angeles-crime-data-2020-2026
+
+Note:
+The Kaggle dataset was downloaded manually because Kaggle requires authentication. If using Kaggle CLI, the command is:
+
+TERMINAL:
+kaggle datasets download -d aliafzal9323/los-angeles-crime-data-2020-2026
+
+
+Step #2: Unzip Dataset
+
+TERMINAL:
+unzip los-angeles-crime-data-2020-2026
+
+Check the extracted files:
+
+TERMINAL:
+ls
+
+
+Step #3: Create HDFS Directory
+
+TERMINAL:
+hdfs dfs -mkdir -p /user/agonza459/tmp/311_service_requests
+
+
+Step #4: Upload CSV File to HDFS
+
+TERMINAL:
+hdfs dfs -put -f 311_Service_Requests_from_2020_to_Present.csv /user/agonza459/tmp/311_service_requests/
+
+
+Step #5: Verify File Upload
+
+TERMINAL:
+hdfs dfs -ls /user/agonza459/tmp/311_service_requests
+
+Preview the dataset:
+
+TERMINAL:
+hdfs dfs -cat /user/agonza459/tmp/311_service_requests/311_Service_Requests_from_2020_to_Present.csv | head -n 3
+
+
+Step #6: Open Beeline
+
+TERMINAL:
+beeline
+
+
+Step #7: Use Hive Database
+
+BEELINE:
+USE agonza459;
+
+
+Step #8: Create Hive Table
+
+BEELINE:
+DROP TABLE IF EXISTS service_requests_311;
+
+CREATE EXTERNAL TABLE service_requests_311 (
+    unique_key STRING,
+    created_date STRING,
+    closed_date STRING,
+    agency STRING,
+    agency_name STRING,
+    problem STRING,
+    problem_detail STRING,
+    additional_details STRING,
+    location_type STRING,
+    incident_zip STRING,
+    incident_address STRING,
+    street_name STRING,
+    cross_street_1 STRING,
+    cross_street_2 STRING,
+    intersection_street_1 STRING,
+    intersection_street_2 STRING,
+    address_type STRING,
+    city STRING,
+    landmark STRING,
+    facility_type STRING,
+    status STRING,
+    due_date STRING,
+    resolution_description STRING,
+    resolution_action_updated_date STRING,
+    community_board STRING,
+    council_district STRING,
+    police_precinct STRING,
+    bbl STRING,
+    borough STRING,
+    x_coordinate STRING,
+    y_coordinate STRING,
+    open_data_channel_type STRING,
+    park_facility_name STRING,
+    park_borough STRING,
+    vehicle_type STRING,
+    taxi_company_borough STRING,
+    taxi_pick_up_location STRING,
+    bridge_highway_name STRING,
+    bridge_highway_direction STRING,
+    road_ramp STRING,
+    bridge_highway_segment STRING,
+    latitude STRING,
+    longitude STRING,
+    location STRING
+)
+ROW FORMAT SERDE 'org.apache.hadoop.hive.serde2.OpenCSVSerde'
+WITH SERDEPROPERTIES (
+    "separatorChar" = ",",
+    "quoteChar" = "\"",
+    "escapeChar" = "\\"
+)
+STORED AS TEXTFILE
+LOCATION '/user/agonza459/tmp/311_service_requests'
+TBLPROPERTIES ("skip.header.line.count"="1");
+
+
+Step #9: Verify Table Structure
+
+BEELINE:
+DESCRIBE service_requests_311;
+
+
+Step #10: Preview 30 Records
+
+BEELINE:
+SELECT
+    created_date,
+    problem,
+    borough,
+    latitude,
+    longitude
+FROM service_requests_311
+LIMIT 30;
+
+
+Step #11: Count Total Records
+
+BEELINE:
+SELECT COUNT(*)
+FROM service_requests_311;
+
+
+Step #12: Clean Data for Mapping
+
+This query removes records without latitude and longitude.
+
+BEELINE:
+SELECT
+    created_date,
+    problem,
+    borough,
+    latitude,
+    longitude
+FROM service_requests_311
+WHERE latitude IS NOT NULL
+AND longitude IS NOT NULL
+AND latitude != ''
+AND longitude != ''
+LIMIT 10000;
+
+
+Step #13: Analyze Top Service Request Types
+
+BEELINE:
+SELECT
+    problem,
+    COUNT(*) AS total_requests
+FROM service_requests_311
+GROUP BY problem
+ORDER BY total_requests DESC
+LIMIT 10;
+
+
+Step #14: Analyze Service Requests by Borough
+
+BEELINE:
+SELECT
+    borough,
+    COUNT(*) AS total_requests
+FROM service_requests_311
+GROUP BY borough
+ORDER BY total_requests DESC;
+
+
+Step #15: Analyze Service Requests by Problem and Borough
+
+BEELINE:
+SELECT
+    problem,
+    borough,
+    COUNT(*) AS total_requests
+FROM service_requests_311
+GROUP BY problem, borough
+ORDER BY total_requests DESC
+LIMIT 20;
+
+
+Step #16: Export Cleaned Data for Excel 3D Map
+
+BEELINE:
+INSERT OVERWRITE DIRECTORY '/user/agonza459/tmp/map_output'
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY ','
+SELECT
+    unique_key,
+    created_date,
+    agency,
+    problem,
+    borough,
+    latitude,
+    longitude
+FROM service_requests_311
+WHERE latitude IS NOT NULL
+AND longitude IS NOT NULL
+AND latitude != ''
+AND longitude != ''
+LIMIT 50000;
+
+
+Step #17: Exit Beeline
+
+BEELINE:
+!quit
+
+Step #18: Merge Hive Output Into One CSV File
+
+TERMINAL:
+hdfs dfs -getmerge /user/agonza459/tmp/map_output map_data.csv
+
+
+Step #19: Confirm CSV File Exists on Server
+
+TERMINAL:
+ls
+
+
+Step #20: Download CSV File to Local Mac
+
+Run this command on Mac terminal, not inside SSH.
+
+MAC TERMINAL:
+scp agonza459@129.146.237.12:~/map_data.csv .
